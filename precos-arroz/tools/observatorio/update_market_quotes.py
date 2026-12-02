@@ -700,12 +700,54 @@ def update_source(sources: list[dict[str, object]], name: str, fields: dict[str,
     raise RuntimeError(f"Fonte não encontrada no catálogo: {name}")
 
 
+BINEFAR_URL = "https://www.cerealesarasanz.com/lonja-binefar/"
+
+
+def binefar_rows() -> list[dict[str, object]]:
+    """Histórico semanal da Lonja de Binéfar (milho, cevada, trigo para ração e panificável)."""
+    for table in parse_tables(fetch(BINEFAR_URL)):
+        if not table:
+            continue
+        head = [unaccent(cell) for cell in table[0]]
+        if not any("pienso" in cell for cell in head):
+            continue
+        rows = []
+        for row in table[1:]:
+            match = re.fullmatch(r"(\d{2})/(\d{2})/(\d{2})", row[0].strip()) if row else None
+            if not match or len(row) < 5:
+                continue
+            day = date(2000 + int(match[3]), int(match[2]), int(match[1]))
+            maize, barley, feed_wheat, bread_wheat = (parse_number(cell) for cell in row[1:5])
+            rows.append({"date": day.isoformat(), "maize": maize, "barley": barley,
+                         "feed_wheat": feed_wheat, "bread_wheat": bread_wheat})
+        if rows:
+            return rows
+    raise RuntimeError("Tabela da Lonja de Binéfar não encontrada.")
+
+
+def update_binefar(data: dict[str, object], today: date) -> int:
+    """Junta as semanas novas da Lonja de Binéfar. Devolve o número de semanas acrescentadas."""
+    binefar = data["quotes"]["binefar"]
+    by_date = {row["date"]: row for row in binefar["rows"]}
+    before = len(by_date)
+    for row in binefar_rows():
+        by_date[row["date"]] = row
+    binefar["rows"] = [by_date[key] for key in sorted(by_date)]
+    binefar["retrieved"] = today.isoformat()
+    return len(by_date) - before
+
+
 def main() -> None:
     today = datetime.now(timezone.utc).date()
     data = json.loads(DATA_PATH.read_text(encoding="utf-8"))
     ismea = ismea_records()
     sevilla = sevilla_records(today)
     eu_cereals = eu_cereals_records() + eu_sunflower_records()
+    try:
+        novas_binefar = update_binefar(data, today)
+    except Exception as erro:  # a falha numa lonja não deve parar as outras fontes
+        novas_binefar = None
+        print(f"Aviso: Lonja de Binéfar não atualizada ({erro}).")
 
     old_sevilla = data["quotes"]["sevilla"]
     sunflower = []
@@ -910,6 +952,8 @@ def main() -> None:
         f"{len(sevilla_rows)} linhas Lonja de Sevilla; {len(eu_cereals)} cotações da Comissão "
         f"Europeia. Culturas: {', '.join(crops)}."
     )
+    if novas_binefar is not None:
+        print(f"Lonja de Binéfar: {novas_binefar} semana(s) nova(s).")
 
 
 if __name__ == "__main__":

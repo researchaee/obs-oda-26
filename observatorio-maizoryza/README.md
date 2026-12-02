@@ -94,6 +94,35 @@ bundle. O que estava remendado por script ou CSS no `index.html` saiu de lá.
 - Bundle alterado por `precos-arroz/tools/observatorio/patch_vaga20.py`, a correr depois de
   `patch_vaga19.py`.
 
+## Alterações de 02/12/2026 (vaga 21)
+
+Alterações combinadas na reunião presencial de 23/11/2026.
+
+- Página inicial em forma de índice. Os cartões ficam só com o número, o título e uma linha sobre o que há
+  no painel (saem os valores). Há um texto curto de orientação e os painéis 1 a 4 («Arroz») ficam separados
+  dos painéis 5 a 7 («Arroz e outras culturas»). Em baixo, ao lado do inventário das fontes, ficam os botões
+  «Estado de atualização das fontes» e «Criar relatório em PDF ou Word».
+- No início de cada painel, por baixo do título, fica a lista dos gráficos com ligação direta a cada um. Nas
+  Cotações mostra também a fonte de cada quadro.
+- Página nova «Estado de atualização das fontes». Para cada fonte mostra a periodicidade com que publica, o
+  último dado no observatório, há quantos dias, quando foi recolhido, como se atualiza e o estado (em dia,
+  atenção, desatualizada, recolha falhou, série encerrada). É calculada a partir do `observatory-data.json`.
+- Painel 1, gráfico 04: escolha de uma ou várias variedades, campanhas da mais recente para a mais antiga e
+  unidade (ha) no título.
+- Painéis 1 e 7, preço ao produtor: nota a explicar que o Eurostat encerrou a série apri_ap_crpouta em 2024
+  (o conjunto chama-se agora «2000-2024» e não é atualizado desde 15/05/2025), por isso não há 2025.
+- Cotações, quadro da Comissão Europeia (DG AGRI): coluna e filtro «Tipo de cotação» (importação, nacional,
+  média nacional), filtros «Condição» e «Praça», colunas ordenáveis, número do gráfico e cotações sem valor
+  novo há mais de dois meses a cinzento.
+- Página nova «Relatório». Cada gráfico tem um botão «+ Relatório», que junta o gráfico com os filtros
+  atuais. Na página escreve-se título, introdução e comentários, ordenam-se os gráficos e descarrega-se em
+  PDF (janela de impressão do browser) ou em Word (.doc, com os gráficos em imagem). O relatório fica guardado
+  no browser de quem o faz.
+- `update_market_quotes.py` passa a atualizar também a Lonja de Binéfar (histórico semanal publicado pela
+  Cereales Arasanz). Se a lonja falhar, as outras fontes continuam a ser atualizadas.
+- Bundle alterado por `precos-arroz/tools/observatorio/patch_vaga21.py` (com os componentes de
+  `mz_vaga21.js`), a correr depois de `patch_vaga20.py`.
+
 ## Publicar
 1. Settings › Pages › Build and deployment › Source: **Deploy from a branch**.
 2. Branch: **main**, pasta **/ (root)** › Save.
