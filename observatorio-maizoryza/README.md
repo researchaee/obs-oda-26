@@ -142,3 +142,12 @@ O importador lê a tabela pública completa do ISMEA, o consultor oficial da Lon
 Sevilla e a exportação do dashboard oficial Cereals prices da Comissão Europeia (DG AGRI)
 para todos os Estados-Membros, incluindo as cotações de girassol do painel Oilseeds prices. Só são usados preços publicados, sem estimativas.
 As cotações de cereais são adicionadas ao painel «Cotações», não ao painel comparativo.
+
+## 04/12/2026: fontes semanais
+
+- Bundle `index-mz77f54ad0.js` (substitui `index-mz16a1bb3c.js`; o CSS não muda). Única alteração: na página
+  «Estado de atualização das fontes», o MAPA passa a ser avaliado pela semana do último preço
+  («AAAA · semana NN», fim da semana ISO), e não pela data de geração do ficheiro. A mesma alteração
+  está em `precos-arroz/tools/observatorio/mz_vaga21.js` (função `MzMapaWeekEnd`).
+- O `observatory-data.json` passa a ser atualizado às terças-feiras pelo workflow «Fontes semanais»
+  (ver `precos-arroz/README.md`). O CME deixou de ser atualizado: os dados no site são de 06/10/2026.

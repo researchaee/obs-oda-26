@@ -113,19 +113,28 @@ Duas peças, ambas independentes da recolha do retalho:
 
 - `tools/observatorio/update_other_sources.py` atualiza as fontes que não tinham importador:
   Comext (comércio mensal), FRED/FMI, câmbio do Banco de Portugal, preços do arroz e dos adubos da
-  DG AGRI, índices de inputs do Eurostat (apri_pi_inq), MAPA, Lonja de Salamanca, CME (futuros),
-  Terre-net e INE. Só usa a biblioteca padrão do Python. Cada fonte é independente: se uma falhar,
-  as outras são gravadas e o script diz qual falhou. `--listar` mostra as fontes; também se pode
-  correr só algumas (`update_other_sources.py cme mapa`).
+  DG AGRI, índices de inputs do Eurostat (apri_pi_inq), MAPA, Lonja de Salamanca, Terre-net e INE.
+  Só usa a biblioteca padrão do Python. Cada fonte é independente: se uma falhar, as outras são
+  gravadas e o script diz qual falhou. `--listar` mostra as fontes; também se pode correr só
+  algumas (`update_other_sources.py fred mapa`).
 - `.github/workflows/fontes-semanais.yml` corre às terças-feiras (07:43 UTC) o
   `update_market_quotes.py` (ISMEA, Sevilla, Binéfar, Comissão Europeia) e depois o
   `update_other_sources.py`, e faz commit do `observatory-data.json`. O resumo de cada execução
   aparece na página da execução no separador Actions. Botão «Run workflow» para correr à mão.
 
-Se alguma fonte recusar os servidores do GitHub (como o Intermarché), corre-se no PC:
-`pc/fontes_semanal.bat` (todas) ou `pc/fontes_semanal.bat cme` (só algumas). Para agendar no PC,
-duplo clique em `pc/instalar_fontes.bat` (cria a tarefa «Fontes semanais», terças às 10:00).
-Registo em `%LOCALAPPDATA%\ObservatorioMaizoryza\fontes.log`.
+Fontes que recusam programas (verificado a 04/12/2026, também a partir do PC):
+
+- FRED: usar a API oficial. Criar uma chave gratuita em fredaccount.stlouisfed.org e guardá-la no
+  GitHub como segredo `FRED_API_KEY` (Settings > Secrets and variables > Actions). No PC:
+  `FRED_API_KEY=... python tools/observatorio/update_other_sources.py fred`.
+- Lonja de Salamanca: o portal de dados abertos devolve 403. Descarregar o `agr03.csv` no browser e
+  correr `SALAMANCA_CSV=~/Downloads/agr03.csv python tools/observatorio/update_other_sources.py salamanca`.
+- CME: bloqueia o acesso automático (só vende acesso por programa no CME DataMine). Saiu da
+  atualização semanal; os dados que estão no site são de 06/10/2026.
+
+Alternativa no PC: `pc/fontes_semanal.bat` (todas) ou `pc/fontes_semanal.bat mapa` (só algumas);
+`pc/instalar_fontes.bat` cria a tarefa «Fontes semanais» (terças às 10:00). Registo em
+`%LOCALAPPDATA%\ObservatorioMaizoryza\fontes.log`.
 
 Continuam à mão: área por variedade (IFAP, Ente Nazionale Risi, RAIF), uma vez por campanha, e o
 comércio anual e por parceiro do Comext, uma vez por ano (quando o Eurostat fecha o ano anterior,

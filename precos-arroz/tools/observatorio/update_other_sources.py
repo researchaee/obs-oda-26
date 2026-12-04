@@ -10,12 +10,19 @@ Fontes tratadas (cada uma é independente: se uma falhar, as outras continuam):
   inputs      Eurostat apri_pi_inq, índices trimestrais de preços dos meios de produção
   mapa        MAPA (Espanha), preços médios nacionais semanais
   salamanca   Lonja de Salamanca, cotações semanais (milho e girassol)
-  cme         CME Group (CBOT), liquidações dos futuros de arroz, milho, trigo e óleo de soja
   terrenet    Terre-net, cotações do dia de adubos, GNR e grão em França
   ine         INE Portugal, balanço de aprovisionamento do arroz (consumo e autoaprovisionamento)
 
-Ficam à mão, porque só existem em PDF ou em consultas interativas:
-  área por variedade (IFAP, Ente Nazionale Risi, RAIF) e o boletim da Comissão em PDF do Ente Risi.
+Ficam à mão, porque só existem em PDF ou em consultas interativas, ou porque o site não aceita
+acesso automático:
+  área por variedade (IFAP, Ente Nazionale Risi, RAIF), o boletim da Comissão em PDF do Ente Risi
+  e os futuros do CME (o CME só vende acesso automático, no CME DataMine).
+
+Variáveis de ambiente opcionais:
+  FRED_API_KEY   chave gratuita da API do FRED (fredaccount.stlouisfed.org). Sem ela usa-se o CSV
+                 dos gráficos, que o FRED pode recusar a programas.
+  SALAMANCA_CSV  caminho de um agr03.csv descarregado à mão no browser, quando o portal recusa
+                 o pedido do script.
 
 Uso, na raiz do repositório:
   python precos-arroz/tools/observatorio/update_other_sources.py              # todas
@@ -241,18 +248,30 @@ def update_comext(data: dict, today: date) -> str:
 FRED_CSV = "https://fred.stlouisfed.org/graph/fredgraph.csv?id={}"
 
 
+FRED_API = ("https://api.stlouisfed.org/fred/series/observations?series_id={}&api_key={}"
+            "&file_type=json")
+
+
+def fred_series(series_id: str) -> list[tuple[str, str]]:
+    """Pares (data, valor). Com FRED_API_KEY usa a API oficial; sem ela, o CSV do gráfico."""
+    key = os.environ.get("FRED_API_KEY")
+    if key:
+        payload = fetch_json(FRED_API.format(series_id, key))
+        return [(o["date"], o["value"]) for o in payload["observations"]]
+    reader = csv.reader(io.StringIO(fetch_text(FRED_CSV.format(series_id))))
+    header = next(reader)
+    if len(header) < 2 or header[1] != series_id:
+        raise RuntimeError(f"cabeçalho inesperado no FRED: {header}")
+    return [(row[0], row[1]) for row in reader if len(row) >= 2]
+
+
 def update_fred(data: dict, today: date) -> str:
     trading = data["crop_comparison"]["trading"]
     previous = max(row["date"] for row in trading["observations"])
     observations = []
     for crop, info in trading["series"].items():
-        text = fetch_text(FRED_CSV.format(info["series_id"]))
-        reader = csv.reader(io.StringIO(text))
-        header = next(reader)
-        if len(header) < 2 or header[1] != info["series_id"]:
-            raise RuntimeError(f"cabeçalho inesperado no FRED: {header}")
         count = 0
-        for day, value in reader:
+        for day, value in fred_series(info["series_id"]):
             if value in ("", "."):
                 continue
             observations.append({"crop": crop, "series_id": info["series_id"], "date": day,
@@ -482,7 +501,8 @@ SALAMANCA_PRODUCTS = {"maíz": "maize", "girasol": "sunflower", "girasol a.o.": 
 
 def update_salamanca(data: dict, today: date) -> str:
     sal = data["quotes"]["salamanca"]
-    raw = fetch_bytes(SALAMANCA_CSV)
+    local = os.environ.get("SALAMANCA_CSV")  # CSV descarregado à mão no browser
+    raw = Path(local).read_bytes() if local else fetch_bytes(SALAMANCA_CSV)
     try:
         text = raw.decode("utf-8")
     except UnicodeDecodeError:
@@ -508,73 +528,6 @@ def update_salamanca(data: dict, today: date) -> str:
     stamp(data, "salamanca", today)
     newest = max(s[-1][0] for s in sal["series"].values() if s)
     return f"última sessão com cotação {newest} (antes {previous})"
-
-
-# --------------------------------------------------------------------------- CME Group
-
-CME_BASE = "https://www.cmegroup.com/CmeWS/mvc/Settlements/Futures"
-CME_HEADERS = {"Accept": "application/json, text/plain, */*", "Referer": "https://www.cmegroup.com/markets/agriculture.html"}
-CME_SESSIONS = 5
-MONTHS_CME = {m: i for i, m in enumerate(["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"], 1)}
-
-
-def cme_price(text: str | None) -> float | None:
-    """CBOT cota milho e trigo em cêntimos com oitavos: 449'2 = 449,25."""
-    if text is None:
-        return None
-    t = str(text).strip().rstrip("ABab")
-    if t in ("", "-", "UNCH"):
-        return 0.0 if t == "UNCH" else None
-    sign = -1 if t.startswith("-") else 1
-    t = t.lstrip("+-")
-    if "'" in t:
-        whole, eighth = t.split("'", 1)
-        return sign * (float(whole or 0) + float(eighth or 0) / 8)
-    return sign * float(t)
-
-
-def cme_int(text) -> int:
-    """Volume e posições abertas vêm com vírgula de milhares: 2,051 = 2051."""
-    digits = re.sub(r"[^0-9]", "", str(text or ""))
-    return int(digits) if digits else 0
-
-
-def update_cme(data: dict, today: date) -> str:
-    cme = data["quotes"]["cme"]
-    rows, history = [], []
-    dates_seen = set()
-    for code, product in cme["products"].items():
-        sessions = fetch_json(f"{CME_BASE}/TradeDate/{code}?isProtected", CME_HEADERS)
-        final = [d for d, status in sessions if str(status).lower().startswith("final")][:CME_SESSIONS]
-        for trade_date in final:
-            payload = fetch_json(f"{CME_BASE}/Settlements/{code}/FUT?strategy=DEFAULT&tradeDate={trade_date}"
-                                 f"&pageSize=500&isProtected", CME_HEADERS)
-            iso = datetime.strptime(trade_date, "%m/%d/%Y").date().isoformat()
-            dates_seen.add(iso)
-            for item in payload.get("settlements", []):
-                match = re.fullmatch(r"([A-Z]{3}) (\d{2})", item.get("month", ""))
-                settle = cme_price(item.get("settle"))
-                if not match or settle is None:
-                    continue
-                year = 2000 + int(match[2])
-                row = {"product": int(code), "trade_date": iso, "contract": f"{match[1]} {year}",
-                       "contract_key": f"{year}-{MONTHS_CME[match[1]]:02d}", "settle": settle,
-                       "change": cme_price(item.get("change")), "usd_t": round(settle * product["factor"], 2),
-                       "volume": cme_int(item.get("volume")),
-                       "open_interest": cme_int(item.get("openInterest"))}
-                rows.append(row)
-                history.append({"captured": today.isoformat(), "quote_date": iso, "product": product["name"],
-                                "contract": row["contract"], "settle": settle, "usd_t": row["usd_t"],
-                                "open_interest": row["open_interest"]})
-    if not rows:
-        raise RuntimeError("o CME não devolveu liquidações")
-    previous = max(r["trade_date"] for r in cme["rows"])
-    rows.sort(key=lambda r: (r["trade_date"], r["product"], r["contract_key"]))
-    cme["rows"] = rows
-    cme["retrieved"] = today.isoformat()
-    add_history(data, "cme", history, ("quote_date", "product", "contract"))
-    stamp(data, "cme", today)
-    return f"{len(rows)} liquidações, sessões até {max(dates_seen)} (antes {previous})"
 
 
 # --------------------------------------------------------------------------- Terre-net
@@ -701,14 +654,13 @@ UPDATERS = {
     "inputs": ("Eurostat apri_pi_inq, índices de inputs", update_inputs_index),
     "mapa": ("MAPA, preços médios nacionais", update_mapa),
     "salamanca": ("Lonja de Salamanca", update_salamanca),
-    "cme": ("CME Group, futuros", update_cme),
     "terrenet": ("Terre-net", update_terrenet),
     "ine": ("INE, balanço do arroz", update_ine),
 }
 
 LEMBRETES = (
-    "Fica à mão: área por variedade (IFAP, Ente Nazionale Risi, RAIF) uma vez por campanha, e o boletim "
-    "da Comissão em PDF republicado pelo Ente Risi."
+    "Fica à mão: área por variedade (IFAP, Ente Nazionale Risi, RAIF) uma vez por campanha, o boletim "
+    "da Comissão em PDF republicado pelo Ente Risi e os futuros do CME."
 )
 
 

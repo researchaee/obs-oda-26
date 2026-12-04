@@ -664,6 +664,13 @@ function MzIsmeaIso(v) {
   let m = /^(\d{2})-(\d{2})-(\d{2})$/.exec(String(v ?? ``));
   return m ? `20${m[3]}-${m[2]}-${m[1]}` : /^\d{4}-\d{2}-\d{2}/.test(String(v ?? ``)) ? String(v).slice(0, 10) : null;
 }
+function MzMapaWeekEnd(v) {
+  let m = /(\d{4}).*semana\s*(\d{1,2})/i.exec(String(v ?? ``));
+  if (!m) return null;
+  let y = +m[1], w = +m[2], jan4 = new Date(Date.UTC(y, 0, 4));
+  let monday = new Date(jan4.getTime() - ((jan4.getUTCDay() + 6) % 7) * 864e5 + (w - 1) * 7 * 864e5);
+  return new Date(monday.getTime() + 6 * 864e5).toISOString().slice(0, 10);
+}
 function MzMonitorRows(e) {
   let q = e.quotes ?? {}, cc = e.crop_comparison ?? {}, inp = e.inputs ?? {}, mp = q.market_prices?.records ?? [];
   let S = (o) => o;
@@ -679,7 +686,7 @@ function MzMonitorRows(e) {
     S({ src: `Comissão Europeia (DG AGRI) - preços do arroz`, used: `Painel 5. Cotações do arroz por fase e tipo`, freq: `semanal`, period: MzDay(MzMaxDate((q.ec_rice?.rows ?? []).map((r) => r[1]))), ref: MzMaxDate((q.ec_rice?.rows ?? []).map((r) => r[1])), got: q.ec_rice?.retrieved, how: `ficheiro`, url: q.ec_rice?.portal_url }),
     S({ src: `Comissão Europeia (DG AGRI) - cereais e oleaginosas`, used: `Painel 5. Últimas cotações de cereais e girassol`, freq: `semanal`, period: MzDay(MzMaxDate(mp.filter((r) => r.source === `Comissão Europeia` && r.crop !== `rice`).map((r) => r.date))), ref: MzMaxDate(mp.filter((r) => r.source === `Comissão Europeia` && r.crop !== `rice`).map((r) => r.date)), got: q.market_prices?.retrieved, how: `script`, url: `https://agridata.ec.europa.eu/extensions/DashboardCereals/ExtCerealsPrice.html` }),
     S({ src: `ISMEA Mercati`, used: `Painel 5. Cotações em Itália`, freq: `semanal`, period: MzDay(MzMaxDate(mp.filter((r) => r.source === `ISMEA`).map((r) => MzIsmeaIso(r.date)))), ref: MzMaxDate(mp.filter((r) => r.source === `ISMEA`).map((r) => MzIsmeaIso(r.date))), got: q.market_prices?.retrieved, how: `script`, url: `https://www.ismeamercati.it` }),
-    S({ src: `MAPA - preços médios nacionais`, used: `Painel 5. Cotações em Espanha`, freq: `semanal`, period: MzMaxDate(mp.filter((r) => r.source === `MAPA`).map((r) => r.date)) ?? `—`, ref: null, got: e.metadata?.generated_at, how: `ficheiro`, url: `https://www.mapa.gob.es/es/estadistica/temas/estadisticas-agrarias/economia/precios-medios-nacionales/`, refFrom: `got` }),
+    S({ src: `MAPA - preços médios nacionais`, used: `Painel 5. Cotações em Espanha`, freq: `semanal`, period: MzMaxDate(mp.filter((r) => r.source === `MAPA`).map((r) => r.date)) ?? `—`, ref: MzMapaWeekEnd(MzMaxDate(mp.filter((r) => r.source === `MAPA`).map((r) => r.date))), got: e.metadata?.sources_updated?.mapa ?? e.metadata?.generated_at, how: `ficheiro`, url: `https://www.mapa.gob.es/es/estadistica/temas/estadisticas-agrarias/economia/precios-medios-nacionales/` }),
     S({ src: `Lonja de Sevilla`, used: `Painel 5. Cotações em Espanha`, freq: `semanal`, period: MzDay(q.sevilla?.session_date), ref: q.sevilla?.session_date, got: q.market_prices?.retrieved, how: `script`, url: q.sevilla?.url }),
     S({ src: `Lonja de Salamanca`, used: `Painel 5. Milho e girassol em Espanha`, freq: `semanal`, period: MzDay(MzMaxDate(Object.values(q.salamanca?.series ?? {}).map((s) => s.at(-1)?.[0]))), ref: MzMaxDate(Object.values(q.salamanca?.series ?? {}).map((s) => s.at(-1)?.[0])), got: q.salamanca?.retrieved, how: `ficheiro`, url: q.salamanca?.url }),
     S({ src: `Lonja de Binéfar`, used: `Painel 5. Milho, cevada e trigo em Espanha`, freq: `semanal`, period: MzDay(q.binefar?.rows?.at(-1)?.date), ref: q.binefar?.rows?.at(-1)?.date, got: q.binefar?.retrieved, how: `script`, url: q.binefar?.url }),
