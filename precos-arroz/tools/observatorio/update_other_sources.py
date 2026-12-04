@@ -21,8 +21,8 @@ acesso automático:
 Variáveis de ambiente opcionais:
   FRED_API_KEY   chave gratuita da API do FRED (fredaccount.stlouisfed.org). Sem ela usa-se o CSV
                  dos gráficos, que o FRED pode recusar a programas.
-  SALAMANCA_CSV  caminho de um agr03.csv descarregado à mão no browser, quando o portal recusa
-                 o pedido do script.
+  SALAMANCA_CSV  caminho de um agr03.csv descarregado à mão no browser. Sem ele, o script usa a
+                 API oficial do portal (CKAN) e, se falhar, o CSV completo.
 
 Uso, na raiz do repositório:
   python precos-arroz/tools/observatorio/update_other_sources.py              # todas
@@ -499,9 +499,27 @@ SALAMANCA_CSV = ("https://datosabiertossalamanca.es/dataset/c914b1a6-4673-4288-8
 SALAMANCA_PRODUCTS = {"maíz": "maize", "girasol": "sunflower", "girasol a.o.": "sunflower_ho"}
 
 
-def update_salamanca(data: dict, today: date) -> str:
-    sal = data["quotes"]["salamanca"]
-    local = os.environ.get("SALAMANCA_CSV")  # CSV descarregado à mão no browser
+SALAMANCA_API = ("https://datosabiertossalamanca.es/api/3/action/datastore_search?"
+                 "resource_id=042beb52-4d80-4380-b073-e170364f65e7&limit=1000&sort=FECHA%20desc&filters="
+                 + "%7B%22MESA%22%3A%22CEREALES%22%7D")
+
+
+def salamanca_rows() -> tuple[list[tuple[str, str, str]], str]:
+    """(data, categoria, valor) da mesa de cereais e a via usada.
+
+    1. SALAMANCA_CSV: um agr03.csv descarregado à mão no browser.
+    2. A API oficial do portal (CKAN datastore), que devolve as últimas sessões.
+    3. O CSV completo do portal.
+    """
+    local = os.environ.get("SALAMANCA_CSV")
+    if not local:
+        try:
+            records = fetch_json(SALAMANCA_API)["result"]["records"]
+            rows = [(str(r["FECHA"])[:10], str(r["CATEGORIA"]), str(r["VALOR1"])) for r in records]
+            if rows:
+                return rows, "API do portal"
+        except Exception as error:  # noqa: BLE001 - tenta a via seguinte
+            print(f"  Salamanca: API do portal falhou ({error}); a tentar o CSV")
     raw = Path(local).read_bytes() if local else fetch_bytes(SALAMANCA_CSV)
     try:
         text = raw.decode("utf-8")
@@ -509,16 +527,21 @@ def update_salamanca(data: dict, today: date) -> str:
         text = raw.decode("cp1252")
     reader = csv.reader(io.StringIO(text), delimiter=";")
     next(reader)
+    rows = [(r[1], r[4], r[5]) for r in reader if len(r) >= 6 and r[2].strip().upper() == "CEREALES"]
+    return rows, "CSV descarregado à mão" if local else "CSV do portal"
+
+
+def update_salamanca(data: dict, today: date) -> str:
+    sal = data["quotes"]["salamanca"]
+    rows, via = salamanca_rows()
     fresh: dict[str, dict[str, float]] = {k: {} for k in SALAMANCA_PRODUCTS.values()}
-    for row in reader:
-        if len(row) < 6 or row[2].strip().upper() != "CEREALES":
-            continue
-        key = SALAMANCA_PRODUCTS.get(row[4].strip().lower())
-        value = num(row[5])
-        if key and value and row[1] >= "2018-01-01":  # 0 = sem cotação, não entra
-            fresh[key][row[1]] = value
+    for day, category, raw_value in rows:
+        key = SALAMANCA_PRODUCTS.get(category.strip().lower())
+        value = num(raw_value)
+        if key and value and day >= "2018-01-01":  # 0 = sem cotação, não entra
+            fresh[key][day] = value
     if not fresh["maize"]:
-        raise RuntimeError("o CSV da Lonja de Salamanca não tem cotações de milho")
+        raise RuntimeError(f"sem cotações de milho ({via})")
     previous = max(s[-1][0] for s in sal["series"].values() if s)
     for key, values in fresh.items():
         merged = {d: v for d, v in sal["series"].get(key, [])}
@@ -527,7 +550,7 @@ def update_salamanca(data: dict, today: date) -> str:
     sal["retrieved"] = today.isoformat()
     stamp(data, "salamanca", today)
     newest = max(s[-1][0] for s in sal["series"].values() if s)
-    return f"última sessão com cotação {newest} (antes {previous})"
+    return f"última sessão com cotação {newest} (antes {previous}); via {via}"
 
 
 # --------------------------------------------------------------------------- Terre-net
