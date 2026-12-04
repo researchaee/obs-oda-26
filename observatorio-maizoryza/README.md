@@ -165,3 +165,16 @@ As cotações de cereais são adicionadas ao painel «Cotações», não ao pain
   nova. A eletricidade da Grécia em 2025 fica de fora por incoerência de unidade.
 - Página «Estado de atualização das fontes»: as duas séries deixam de estar «encerradas»; as fontes do
   workflow aparecem como «Automática, às terças-feiras»; Salamanca e CME como «À mão».
+
+## 04/12/2026 (vaga 23): ajustes da reunião com a Beatriz
+
+Bundle `index-mz9ec4d411.js` / `index-mzd424acc7.css` (substitui `index-mz8034da01.js` / `index-mz5fece7ef.css`). Script `precos-arroz/tools/observatorio/patch_vaga23.py`, correr depois do patch_vaga22.py.
+
+- Índice dos painéis fechado por defeito, com o botão «Ver índice». A mesma barra tem «Ver relatório» quando há gráficos no relatório. Sai o botão flutuante.
+- A mudança de página pelo menu superior abre a página no topo, com o título visível.
+- O painel de filtros fica por baixo do cabeçalho fixo e deixa de aparecer cortado.
+- Relatório sem o botão «Ir para as Cotações» e sem a letra «R». Página de estado sem a letra «M».
+- PDF com um gráfico por página e o primeiro na página do título. Gráficos e quadros reduzidos quando não cabem.
+- Word com margens de 2 cm, um gráfico por página e imagens limitadas à altura da página.
+- Página inicial sem o parágrafo de apresentação e com o texto de orientação reescrito.
+- Cotações da Comissão Europeia, «Milled parboiled» passa a «Arroz vaporizado» (corrigido no carregamento dos dados).
