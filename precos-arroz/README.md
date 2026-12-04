@@ -106,3 +106,28 @@ corrigir um produto mal classificado, acrescentar a palavra-chave ou a marca.
 - Se um site mudar o HTML, a recolha dessa cadeia devolve 0 produtos: o run
   regista o erro e o dashboard mantém os preços da recolha anterior, com aviso.
 - Recolha 1 vez por semana, com pausas entre pedidos e User-Agent identificado.
+
+## Atualização semanal das outras fontes (desde 03/12/2026)
+
+Duas peças, ambas independentes da recolha do retalho:
+
+- `tools/observatorio/update_other_sources.py` atualiza as fontes que não tinham importador:
+  Comext (comércio mensal), FRED/FMI, câmbio do Banco de Portugal, preços do arroz e dos adubos da
+  DG AGRI, índices de inputs do Eurostat (apri_pi_inq), MAPA, Lonja de Salamanca, CME (futuros),
+  Terre-net e INE. Só usa a biblioteca padrão do Python. Cada fonte é independente: se uma falhar,
+  as outras são gravadas e o script diz qual falhou. `--listar` mostra as fontes; também se pode
+  correr só algumas (`update_other_sources.py cme mapa`).
+- `.github/workflows/fontes-semanais.yml` corre às terças-feiras (07:43 UTC) o
+  `update_market_quotes.py` (ISMEA, Sevilla, Binéfar, Comissão Europeia) e depois o
+  `update_other_sources.py`, e faz commit do `observatory-data.json`. O resumo de cada execução
+  aparece na página da execução no separador Actions. Botão «Run workflow» para correr à mão.
+
+Se alguma fonte recusar os servidores do GitHub (como o Intermarché), corre-se no PC:
+`pc/fontes_semanal.bat` (todas) ou `pc/fontes_semanal.bat cme` (só algumas). Para agendar no PC,
+duplo clique em `pc/instalar_fontes.bat` (cria a tarefa «Fontes semanais», terças às 10:00).
+Registo em `%LOCALAPPDATA%\ObservatorioMaizoryza\fontes.log`.
+
+Continuam à mão: área por variedade (IFAP, Ente Nazionale Risi, RAIF), uma vez por campanha, e o
+comércio anual e por parceiro do Comext, uma vez por ano (quando o Eurostat fecha o ano anterior,
+por volta de março). Cada fonte que o script atualiza fica registada em
+`metadata.sources_updated` do `observatory-data.json`.

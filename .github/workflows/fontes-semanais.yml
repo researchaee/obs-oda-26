@@ -1,0 +1,67 @@
+# Atualização semanal das fontes do observatório (exceto o retalho, que tem workflow próprio).
+#  1. Cotações: ISMEA, Lonja de Sevilla, Lonja de Binéfar e Comissão Europeia (cereais e girassol)
+#     -> precos-arroz/tools/observatorio/update_market_quotes.py
+#  2. Restantes fontes: Comext, FRED, Banco de Portugal, DG AGRI (arroz e adubos), Eurostat
+#     (índices de inputs), MAPA, Lonja de Salamanca, CME, Terre-net e INE
+#     -> precos-arroz/tools/observatorio/update_other_sources.py
+# Cada passo é independente: se uma fonte falhar, as outras são gravadas na mesma.
+name: Fontes semanais (cotações e estatísticas)
+
+on:
+  schedule:
+    - cron: "43 7 * * 2"   # terças-feiras, 07:43 UTC (depois de as lonjas e a DG AGRI publicarem)
+  workflow_dispatch:        # botão «Run workflow» para correr à mão
+
+permissions:
+  contents: write
+
+concurrency:
+  group: dados-observatorio
+  cancel-in-progress: false
+
+jobs:
+  atualizar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r precos-arroz/requirements.txt
+
+      - name: Cotações (ISMEA, Sevilla, Binéfar, Comissão Europeia)
+        id: cotacoes
+        continue-on-error: true
+        run: python precos-arroz/tools/observatorio/update_market_quotes.py
+
+      - name: Restantes fontes
+        id: outras
+        continue-on-error: true
+        shell: bash
+        run: python precos-arroz/tools/observatorio/update_other_sources.py | tee resumo.txt
+
+      - name: Resumo
+        if: always()
+        run: |
+          {
+            echo "### Fontes semanais"
+            echo "- Cotações: ${{ steps.cotacoes.outcome }}"
+            echo "- Restantes fontes: ${{ steps.outras.outcome }}"
+            echo '```'
+            cat resumo.txt 2>/dev/null || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Guardar no repositório
+        run: |
+          git config user.name  "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add observatorio-maizoryza/observatory-data.json
+          if git diff --cached --quiet; then echo "Sem alterações."; exit 0; fi
+          git commit -m "Fontes semanais: atualização de $(date +%F)"
+          for i in 1 2 3; do
+            git pull --rebase && git push && exit 0
+            sleep 20
+          done
+          exit 1
