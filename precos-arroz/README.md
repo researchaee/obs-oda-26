@@ -114,6 +114,9 @@ Duas peças, ambas independentes da recolha do retalho:
 - `tools/observatorio/update_other_sources.py` atualiza as fontes que não tinham importador:
   Comext (comércio mensal), FRED/FMI, câmbio do Banco de Portugal, preços do arroz e dos adubos da
   DG AGRI, índices de inputs do Eurostat (apri_pi_inq), MAPA, Lonja de Salamanca, Terre-net e INE.
+  Também continua as duas séries que o Eurostat encerrou em 2024: `inputs_abs` (preços absolutos dos
+  adubos e da energia, recolha nova apri_aip) e `produtor` (preço na produção, média anual dos preços
+  semanais da DG AGRI; só acrescenta anos completos, por isso o de 2026 entra em janeiro de 2027).
   Só usa a biblioteca padrão do Python. Cada fonte é independente: se uma falhar, as outras são
   gravadas e o script diz qual falhou. `--listar` mostra as fontes; também se pode correr só
   algumas (`update_other_sources.py fred mapa`).

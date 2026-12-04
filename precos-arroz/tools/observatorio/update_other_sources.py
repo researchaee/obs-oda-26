@@ -12,6 +12,9 @@ Fontes tratadas (cada uma é independente: se uma falhar, as outras continuam):
   salamanca   Lonja de Salamanca, cotações semanais (milho e girassol)
   terrenet    Terre-net, cotações do dia de adubos, GNR e grão em França
   ine         INE Portugal, balanço de aprovisionamento do arroz (consumo e autoaprovisionamento)
+  inputs_abs  Eurostat apri_aip, preços absolutos dos adubos e da energia (continua a série apri_ap_ina)
+  produtor    Comissão Europeia (DG AGRI), média anual do preço na produção de cada ano completo
+              (continua a série apri_ap_crpouta, encerrada em 2024)
 
 Ficam à mão, porque só existem em PDF ou em consultas interativas, ou porque o site não aceita
 acesso automático:
@@ -636,6 +639,164 @@ def update_terrenet(data: dict, today: date) -> str:
     return f"{changed} cotações do dia (antes {previous})"
 
 
+# --------------------------------------------------------------------------- séries que substituem as encerradas
+
+AIP_URL = "https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/{}?lang=en&"
+# produto antigo (apri_ap_ina) -> (conjunto novo, item apri_aip, unidade, fator para a unidade antiga)
+AIP_MAP = {
+    "20311400": ("apri_aip_ft", "AM203116", "EUR_T", 1),        # ureia 46 % (granulada), € por t de N
+    "20311301": ("apri_aip_ft", "AM203114", "EUR_T", 1),        # nitrato de amónio (granulado)
+    "20311201": ("apri_aip_ft", "AM203113", "EUR_T", 1),        # nitrato amoniacal de cálcio (CAN)
+    "20313100": ("apri_aip_ft", "AM203131", "EUR_T", 1),        # cloreto de potássio (granulado)
+    "20232000": ("apri_aip_en", "AM202320", "EUR_HL", 1),       # gasóleo, € por 100 l
+    "20210000": ("apri_aip_en", "AM202100", "EUR_THS_KWH", 0.1),  # eletricidade, € por 100 kWh
+}
+
+
+def update_inputs_absolute(data: dict, today: date) -> str:
+    """Continua o gráfico dos preços absolutos (apri_ap_ina, até 2024) com a recolha nova apri_aip."""
+    ab = data["inputs"]["absolute"]
+    geos = sorted({r["geo"] for r in ab["rows"]})
+    values: dict[tuple[str, str, str, int], float] = {}
+    for dataset in sorted({v[0] for v in AIP_MAP.values()}):
+        params = [("geo", g) for g in geos]
+        payload = fetch_json(AIP_URL.format(dataset) + urlencode(params))
+        for coords, value in jsonstat_rows(payload):
+            values[(dataset, coords["am_item"], coords["unit"], coords["geo"], int(coords["time"]))] = value
+    rows, skipped = [], []
+    for product, (dataset, item, unit, factor) in AIP_MAP.items():
+        for (ds, it, un, geo, year), value in values.items():
+            if (ds, it, un) != (dataset, item, unit) or year < 2025:
+                continue
+            converted = round(value * factor, 2)
+            if product == "20210000" and converted < 3:
+                skipped.append(f"eletricidade {geo} {year}")  # unidade incoerente na publicação
+                continue
+            rows.append({"product": product, "geo": geo, "year": year, "value": converted, "source": "apri_aip"})
+    if not rows:
+        raise RuntimeError("o Eurostat não devolveu valores da recolha apri_aip")
+    old = [r for r in ab["rows"] if r["year"] < 2025]
+    ab["rows"] = sorted(old + rows, key=lambda r: (r["product"], r["geo"], r["year"]))
+    stamp(data, "inputs_absolute", today)
+    years = sorted({r["year"] for r in rows})
+    extra = f"; fora por unidade incoerente: {', '.join(skipped)}" if skipped else ""
+    return f"{len(rows)} valores apri_aip ({', '.join(map(str, years))}){extra}"
+
+
+DG_AGRI = "https://api.tech.ec.europa.eu/agrifood/api/{}/prices?beginDate=01/01/{}&endDate=31/12/{}"
+DG_STAGES = [
+    "Price at farm gate",
+    "Departure from farm or from production area - on truck or other transport means",
+    "National Average - Not Specified",
+    "Deliver to first customer - silo or processing plant - on truck or other transport means",
+    "Departure from silo - after some storage - on truck or other transport means",
+    "Delivered to processor after one intermediary",
+]
+DG_PRODUCTS = {
+    "maize": ["Feed maize"],
+    "soft_wheat": ["Milling wheat", "Breadmaking common wheat", "Breadmaking common wheat - TVT", "Feed wheat"],
+    "barley": ["Feed barley", "Malting barley"],
+    "durum_wheat": ["Durum wheat"],
+    "oats": ["Feed oats", "Milling oats"],
+    "rye": ["Feed rye", "Milling rye", "Rye of breadmaking quality"],
+    "triticale": ["Triticale"],
+}
+EURO_2025 = {"AT", "BE", "CY", "DE", "EE", "ES", "FI", "FR", "EL", "HR", "IE", "IT", "LT", "LU", "LV", "MT",
+             "NL", "PT", "SI", "SK"}
+DG_MIN_WEEKS = 26
+
+
+def dg_agri_year(year: int) -> list[dict]:
+    """Média anual, por país e cultura, dos preços semanais da DG AGRI (cereais, girassol e arroz em casca).
+
+    Em cada país escolhe o estádio de venda mais próximo da exploração com pelo menos 26 semanas
+    de preços no ano (ordem de DG_STAGES) e, dentro dele, o produto mais próximo do da série antiga.
+    Em cada semana faz a média dos mercados; o valor do ano é a média das semanas.
+    O girassol só entra para países do euro, porque a API o publica em moeda nacional.
+    """
+    def is_year(begin: str) -> bool:
+        return begin[-4:] == str(year)
+
+    points = []  # (cultura, país, escolha, estádio, produto, semana, tipo, preço)
+    for item in fetch_json(DG_AGRI.format("cereal", year, year)):
+        geo = item.get("memberStateCode")
+        if geo == "EU" or not is_year(item.get("beginDate", "")):
+            continue
+        stage = item.get("stageName")
+        if stage not in DG_STAGES:
+            continue
+        for crop, products in DG_PRODUCTS.items():
+            if item.get("productName") in products:
+                rank = DG_STAGES.index(stage) * 10 + products.index(item["productName"])
+                points.append((crop, geo, rank, stage, item["productName"], item["beginDate"], "", num(item.get("price"))))
+    for item in fetch_json(DG_AGRI.format("oilseeds", year, year)):
+        geo = item.get("memberStateCode")
+        if (item.get("product") != "Sunflower seed" or item.get("productType") != "Standard" or geo not in EURO_2025
+                or not is_year(item.get("beginDate", ""))):
+            continue
+        points.append(("sunflower", geo, 0, f"Departure from silo ({item.get('marketStage')})", "Sunflower seed",
+                       item["beginDate"], "", num(item.get("price"))))
+    for item in fetch_json(DG_AGRI.format("rice", year, year)):
+        if (item.get("stage") != "Paddy" or item.get("variety") not in ("Avg", "Average")
+                or not is_year(item.get("beginDate", ""))):
+            continue
+        points.append(("rice", item["memberStateCode"], 0, "Paddy", "Paddy", item["beginDate"], item.get("type", ""),
+                       num(item.get("price"))))
+
+    weeks: dict[tuple, set] = {}
+    for crop, geo, rank, *_rest in points:
+        weeks.setdefault((crop, geo, rank), set()).add(_rest[2])
+    choice: dict[tuple, int] = {}
+    for (crop, geo, rank), wk in weeks.items():
+        if len(wk) >= DG_MIN_WEEKS and ((crop, geo) not in choice or rank < choice[(crop, geo)]):
+            choice[(crop, geo)] = rank
+    weekly: dict[tuple, dict] = {}
+    for crop, geo, rank, stage, product, week, kind, price in points:
+        if choice.get((crop, geo)) != rank or price is None:
+            continue
+        slot = weekly.setdefault((crop, geo, week), {"stage": stage, "product": product, "types": set(), "v": []})
+        slot["v"].append(price)
+        if kind:
+            slot["types"].add(kind)
+    yearly: dict[tuple, dict] = {}
+    for (crop, geo, _week), slot in weekly.items():
+        agg = yearly.setdefault((crop, geo), {"stage": slot["stage"], "product": slot["product"], "types": set(), "w": []})
+        agg["w"].append(sum(slot["v"]) / len(slot["v"]))
+        agg["types"] |= slot["types"]
+    rows = []
+    for (crop, geo), agg in sorted(yearly.items()):
+        product = agg["product"] + (f" ({', '.join(sorted(agg['types']))})" if agg["types"] else "")
+        rows.append({"crop": crop, "geo": geo, "year": year, "price_eur_t": round(sum(agg["w"]) / len(agg["w"]), 1),
+                     "source": "DG AGRI", "stage": agg["stage"], "product": product, "weeks": len(agg["w"])})
+    return rows
+
+
+def update_producer_prices(data: dict, today: date) -> str:
+    """Acrescenta ao preço na produção (Eurostat até 2024) a média anual da DG AGRI dos anos completos."""
+    pp = data["crop_comparison"]["producer_prices"]
+    have = {r["year"] for r in pp["records"]}
+    missing = [y for y in range(2025, today.year) if y not in have]
+    if not missing:
+        return f"nada a fazer: último ano completo ({today.year - 1}) já está no ficheiro"
+    added = 0
+    cp = data["inputs"]["crop_prices"]
+    cp_geos = {r["geo"] for r in cp["rows"]}
+    cp_crops = {r["crop"] for r in cp["rows"]}
+    for year in missing:
+        rows = dg_agri_year(year)
+        if not rows:
+            raise RuntimeError(f"a DG AGRI não devolveu preços de {year}")
+        pp["records"].extend(rows)
+        cp["rows"].extend({"crop": r["crop"], "geo": r["geo"], "year": r["year"], "price_eur_t": r["price_eur_t"],
+                           "source": "DG AGRI"} for r in rows if r["geo"] in cp_geos and r["crop"] in cp_crops)
+        added += len(rows)
+    years = sorted({r["year"] for r in pp["records"]})
+    pp["metadata"]["years"] = years
+    pp["metadata"]["latest_year"] = years[-1]
+    stamp(data, "producer_prices", today)
+    return f"{added} médias anuais da DG AGRI ({', '.join(map(str, missing))})"
+
+
 # --------------------------------------------------------------------------- INE
 
 INE_API = "https://www.ine.pt/ine/json_indicador/pindica.jsp?op=2&varcd={}&lang=PT"
@@ -679,6 +840,8 @@ UPDATERS = {
     "salamanca": ("Lonja de Salamanca", update_salamanca),
     "terrenet": ("Terre-net", update_terrenet),
     "ine": ("INE, balanço do arroz", update_ine),
+    "inputs_abs": ("Eurostat apri_aip, preços absolutos dos inputs", update_inputs_absolute),
+    "produtor": ("Comissão Europeia, média anual do preço na produção", update_producer_prices),
 }
 
 LEMBRETES = (

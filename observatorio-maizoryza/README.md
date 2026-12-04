@@ -151,3 +151,17 @@ As cotações de cereais são adicionadas ao painel «Cotações», não ao pain
   está em `precos-arroz/tools/observatorio/mz_vaga21.js` (função `MzMapaWeekEnd`).
 - O `observatory-data.json` passa a ser atualizado às terças-feiras pelo workflow «Fontes semanais»
   (ver `precos-arroz/README.md`). O CME deixou de ser atualizado: os dados no site são de 06/10/2026.
+
+## 04/12/2026 (vaga 22): séries que substituem as encerradas
+
+- Bundle `index-mz8034da01.js` (substitui `index-mz77f54ad0.js`), gerado com
+  `precos-arroz/tools/observatorio/patch_vaga22.py` a partir do bundle anterior.
+- Preço na produção (painéis 1 e 7 e gráfico 05 dos inputs): até 2024 Eurostat (apri_ap_crpouta,
+  encerrado); desde 2025 média anual dos preços semanais da Comissão Europeia (DG AGRI). Em cada país usa-se
+  o estádio de venda mais próximo da exploração com pelo menos 26 semanas no ano. Notas novas sob os
+  gráficos, no «O que mede» e nos ficheiros Excel; fontes com as duas origens.
+- Preços absolutos dos inputs (gráfico 04 dos inputs): até 2024 apri_ap_ina (encerrado); desde 2025
+  apri_aip (ureia, nitratos, cloreto de potássio, gasóleo e eletricidade). O 17-17-17 não existe na recolha
+  nova. A eletricidade da Grécia em 2025 fica de fora por incoerência de unidade.
+- Página «Estado de atualização das fontes»: as duas séries deixam de estar «encerradas»; as fontes do
+  workflow aparecem como «Automática, às terças-feiras»; Salamanca e CME como «À mão».
