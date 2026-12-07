@@ -16,7 +16,7 @@ RAIZ = Path(__file__).resolve().parent.parent
 DESTINO = RAIZ.parent / "observatorio-maizoryza" / "observatory-data.json"
 
 CADEIAS = ["Continente", "Pingo Doce", "Auchan", "Intermarché", "El Corte Inglés"]
-TIPOS = ["Agulha", "Carolino", "Basmati", "Thai / Jasmim / Aromático", "Vaporizado / Estufado", "Integral",
+TIPOS = ["Agulha", "Carolino", "Basmati", "Thai / Jasmim / Aromático", "Vaporizado", "Integral",
          "Risotto (arbório, carnaroli)", "Paelha / Bomba", "Sushi / Poke",
          "Especialidades (selvagem, negro, vermelho)", "Pronto a comer / preparados", "Outros"]
 SEGMENTOS = ["Marca própria", "Marca de fabricante", "Premium / Bio"]

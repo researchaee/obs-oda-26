@@ -131,7 +131,7 @@ TIPOS = [
     ("Paelha / Bomba", ["paella", "paelha", "bomba", "calasparra", "valencia"]),
     ("Risotto (arbório, carnaroli)", ["risott", "risoto", "arbori", "arbore", "carnaroli"]),
     ("Integral", ["integral", "complet"]),
-    ("Vaporizado / Estufado", ["vaporizado", "estufado", "parboil"]),
+    ("Vaporizado", ["vaporizado", "estufado", "parboil"]),
     ("Basmati", ["basmati", "brajma"]),
     ("Thai / Jasmim / Aromático", ["thai", "jasmi", "perfumado", "aromatico"]),
     ("Carolino", ["carolino", "calorino", "malandrin", "caldoso", "arroz doce", "para arroz doce"]),

@@ -92,7 +92,7 @@ def test_classificar():
     def c(nome, marca="X", peso=1000):
         r = classificar(Registo("T", "1", nome, marca, 1.0, peso))
         return r and (r.tipo, r.segmento)
-    assert c("Arroz Basmati Vaporizado Continente", "Continente")[0] == "Vaporizado / Estufado"
+    assert c("Arroz Basmati Vaporizado Continente", "Continente")[0] == "Vaporizado"
     assert c("Arroz Carolino Continente", "Continente") == ("Carolino", "Marca própria")
     assert c("Arroz Agulha Pronto a Comer Cigala", "Cigala", 250)[0] == "Pronto a comer / preparados"
     assert c("Arroz Doce, 125g", "Alsa", 125) is None
