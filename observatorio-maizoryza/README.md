@@ -178,3 +178,12 @@ Bundle `index-mz9ec4d411.js` / `index-mzd424acc7.css` (substitui `index-mz8034da
 - Word com margens de 2 cm, um gráfico por página e imagens limitadas à altura da página.
 - Página inicial sem o parágrafo de apresentação e com o texto de orientação reescrito.
 - Cotações da Comissão Europeia, «Milled parboiled» passa a «Arroz vaporizado» (corrigido no carregamento dos dados).
+
+## 14/12/2026 (vaga 25): saem as fontes semanais que não se atualizam automaticamente
+
+Bundle `index-mzf78f8097.js` (substitui `index-mzd1577f88.js`; o CSS não muda). Script `precos-arroz/tools/observatorio/patch_vaga25.py`, correr depois do patch_vaga24.py.
+
+- Painel 4: saem o Intermarché e o El Corte Inglés (recusam a recolha automática). Ficam Continente, Pingo Doce e Auchan, também no histórico.
+- Painel 5: saem a Lonja de Salamanca (o portal recusa programas) e os futuros do CME (acesso automático só pago). «Mercados mundiais» fica só com o FRED/FMI.
+- Painel 1: a área por variedade (IFAP, Ente Nazionale Risi, RAIF) fica, com atualização à mão uma vez por campanha. Na página de estado aparece como «À mão, uma vez por campanha».
+- Página de estado e inventário das fontes sem as fontes retiradas. Os dados saíram do `observatory-data.json`.

@@ -4,7 +4,7 @@ Correr com:  python -m pytest -q
 Se um site mudar o HTML, o teste do parser continua a passar, mas a recolha
 devolve 0 produtos e o run.py regista o erro — é esse o sinal para rever.
 """
-from scraper import continente, pingodoce, auchan, elcorteingles
+from scraper import continente, pingodoce, auchan
 from scraper.common import peso_em_gramas, eur_kg_de_texto, classificar, Registo
 
 CONTINENTE = """
@@ -46,15 +46,6 @@ AUCHAN = """
  <span class="pvp-recommended">PVP Recomendado: 1,57 €</span></span></div>
 </div>"""
 
-ECI = """
-<li data-type="item"><div class="food-prices"><div class="food-prices__offer">2,09 €</div><div class="food-prices__price--original">2,59 €</div></div>
- <div class="food-prices__measurement-unit">( 2,09 € / Kg )</div>
- <a class="food-product-preview-responsive__description" href="/supermercado/B052018005802519-cigala-arroz-thai-jasmim-embalagem-1-kg/">Arroz Thai Jasmim  Cigala</a>
- <span class="food-product-preview-responsive__sale_type">embalagem <span>|</span> 1 kg</span></li>
-<li data-type="item"><div class="food-prices"><div class="food-prices__price">1,35 €</div></div>
- <a class="food-product-preview-responsive__description" href="/supermercado/B052018005801222-el-corte-ingles-arroz-agulha-1-kg/">Arroz Agulha  El Corte Inglés</a></li>"""
-
-
 def test_continente():
     a, b = continente.parse(CONTINENTE)
     assert (a.id, a.preco, a.peso_g, a.eur_kg, a.preco_ref, a.promo) == ("3040677", 5.91, 2500, 2.36, 7.5, True)
@@ -72,12 +63,6 @@ def test_pingodoce():
 def test_auchan():
     (a,) = auchan.parse(AUCHAN)
     assert (a.preco, a.peso_g, a.eur_kg, a.preco_ref, a.promo) == (1.27, 1000, 1.27, 1.57, True)
-
-
-def test_elcorteingles():
-    a, b = elcorteingles.parse(ECI)
-    assert (a.nome, a.marca, a.preco, a.preco_ref, a.promo, a.peso_g) == ("Arroz Thai Jasmim", "Cigala", 2.09, 2.59, True, 1000)
-    assert (b.marca, b.preco, b.peso_g) == ("El Corte Inglés", 1.35, 1000)
 
 
 def test_pesos():

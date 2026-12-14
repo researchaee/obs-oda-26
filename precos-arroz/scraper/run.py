@@ -3,12 +3,10 @@
 Uso:
     python -m scraper.run                    # todas as cadeias
     python -m scraper.run --cadeias continente auchan
-    python -m scraper.run --intermarche-lojas 20   # teste rápido
 
 Saídas (pasta data/):
     precos_arroz_AAAA-MM-DD.csv   todos os produtos do dia, já classificados
     historico_precos_arroz.csv    acumulado de todas as recolhas
-    intermarche_lojas.csv         preço por loja do Intermarché (última recolha)
     latest.json                   produtos + estatísticas, lido pelo dashboard
 """
 from __future__ import annotations
@@ -21,13 +19,12 @@ import sys
 import traceback
 from pathlib import Path
 
-from . import continente, pingodoce, auchan, intermarche, elcorteingles
+from . import continente, pingodoce, auchan
 from .common import Registo, classificar
 from .stats import estatisticas
 
 MODULOS = {
     "continente": continente, "pingodoce": pingodoce, "auchan": auchan,
-    "intermarche": intermarche, "elcorteingles": elcorteingles,
 }
 CAMPOS = ["data", "cadeia", "tipo", "segmento", "marca", "nome", "peso_g", "preco", "eur_kg",
           "preco_ref", "promo", "n_lojas", "preco_min_lojas", "preco_max_lojas", "ean", "id", "url", "nota"]
@@ -45,9 +42,9 @@ def _sem_avisos(nota: str) -> str:
 def gravar(regs: list[Registo], pasta: Path, data: str, erros: dict, corridas: list[str] | None = None) -> None:
     """Grava a recolha de hoje sem apagar as cadeias que não correram nesta execução.
 
-    A recolha está dividida em duas: o GitHub Actions recolhe Continente, Pingo Doce e
-    Auchan; o PC recolhe Intermarché e El Corte Inglés (bloqueiam os servidores do GitHub).
-    Cada execução só substitui as cadeias que tentou recolher (`corridas`).
+    O GitHub Actions recolhe Continente, Pingo Doce e Auchan. Intermarché e El Corte Inglés
+    saíram a 14/12/2026 (recusam a recolha automática). Cada execução só substitui as cadeias
+    que tentou recolher (`corridas`).
     """
     corridas = list(MODULOS) if corridas is None else corridas
     pasta.mkdir(parents=True, exist_ok=True)
@@ -120,7 +117,6 @@ def gravar(regs: list[Registo], pasta: Path, data: str, erros: dict, corridas: l
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--cadeias", nargs="*", default=list(MODULOS))
-    ap.add_argument("--intermarche-lojas", type=int, default=None)
     ap.add_argument("--pasta", default="data")
     a = ap.parse_args(argv)
     pasta = Path(a.pasta)
@@ -129,10 +125,7 @@ def main(argv=None) -> int:
     regs, erros = [], {}
     for nome in a.cadeias:
         try:
-            if nome == "intermarche":
-                brutos = intermarche.recolher(a.intermarche_lojas, pasta)
-            else:
-                brutos = MODULOS[nome].recolher()
+            brutos = MODULOS[nome].recolher()
             ok = [r for r in (classificar(b) for b in brutos) if r]
             print(f"{nome}: {len(brutos)} produtos, {len(ok)} de arroz", file=sys.stderr)
             if not ok:

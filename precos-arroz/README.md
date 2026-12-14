@@ -1,7 +1,7 @@
 # Preços do arroz no retalho (Observatório do Arroz)
 
-Recolha semanal dos preços de arroz nas lojas online de Continente, Pingo Doce,
-Auchan, Intermarché e El Corte Inglés, com um dashboard por tipo de arroz
+Recolha semanal automática dos preços de arroz nas lojas online de Continente, Pingo Doce
+e Auchan, com um dashboard por tipo de arroz
 (mínimo, máximo, média e mediana do €/kg, por cadeia e por segmento de marca).
 
 ## Onde aparece
@@ -45,16 +45,13 @@ Europeia (DG AGRI). A recolha do girassol (motor Qlik do painel) foi escrita em 
 da recolha feita no browser e ainda não correu no GitHub Actions: confirmar na primeira execução. Mantém o painel
 comparativo limitado às culturas que já contém.
 
-## Recolha dividida entre o GitHub e o PC (desde 20/11/2026)
+## Intermarché e El Corte Inglés saíram (14/12/2026)
 
-O Intermarché e o El Corte Inglés recusam os pedidos vindos dos servidores do GitHub
-(erro 403 em todas as recolhas automáticas de 19/10 a 16/11). Por isso:
-
-- **GitHub Actions** (segundas, 06:17 UTC) recolhe Continente, Pingo Doce e Auchan.
-- **PC do Lourenço** (tarefa agendada do Windows, segundas às 11:00) recolhe Intermarché e
-  El Corte Inglés com `pc/recolha_semanal.bat`, atualiza o observatório e faz push.
-  Instalação: depois de os ficheiros estarem no GitHub, duplo clique em `pc/instalar_tarefa.bat` (uma vez). Registo de cada execução em
-  `%LOCALAPPDATA%\ObservatorioMaizoryza\recolha.log`.
+As duas lojas recusam a recolha automática (erro 403), tanto a partir do GitHub como do PC.
+A recolha no PC e a recolha manual no browser deixaram de ser usadas. Os dados destas cadeias
+saíram do `latest.json`, do `historico_precos_arroz.csv` e do observatório; os CSV de cada
+recolha (`precos_arroz_AAAA-MM-DD.csv`) ficam como arquivo. A recolha é feita só pelo
+GitHub Actions (segundas, 06:17 UTC).
 
 Cada execução só substitui as cadeias que recolheu; as outras mantêm a última recolha.
 Se uma cadeia ficar mais de 8 dias sem recolha nova, o painel mostra o aviso.
@@ -64,15 +61,14 @@ Se uma cadeia ficar mais de 8 dias sem recolha nova, o painel mostra o aviso.
 ```bash
 cd precos-arroz
 pip install -r requirements.txt
-python -m scraper.run                      # todas as cadeias (Intermarché: ~150 lojas, 5–10 min)
-python -m scraper.run --intermarche-lojas 10   # teste rápido
+python -m scraper.run                      # todas as cadeias
 python -m tools.merge_into_observatory     # leva os dados para o observatório (painel 5)
 python -m tools.build_dashboard            # atualiza a página à parte precos-arroz/index.html
 ```
 
 Se os sites bloquearem os servidores do GitHub (aparece um aviso no dashboard e
 o erro no log do Actions), corre os mesmos comandos no teu computador e faz push.
-Para recolher só algumas cadeias: `python -m scraper.run --cadeias intermarche elcorteingles`.
+Para recolher só algumas cadeias: `python -m scraper.run --cadeias continente auchan`.
 
 ## Ficheiros de dados (`data/`)
 
@@ -80,7 +76,6 @@ Para recolher só algumas cadeias: `python -m scraper.run --cadeias intermarche 
 |---|---|
 | `precos_arroz_AAAA-MM-DD.csv` | Todos os produtos de arroz do dia, já classificados |
 | `historico_precos_arroz.csv` | Acumulado de todas as recolhas (base para o índice de preços) |
-| `intermarche_lojas.csv` | Preço de cada produto em cada loja Intermarché (com localidade, código postal e coordenadas, para médias por distrito) |
 | `latest.json` | Produtos e estatísticas da última recolha (lido pelo dashboard) |
 
 Colunas principais: `cadeia, tipo, segmento, marca, nome, peso_g, preco, eur_kg, preco_ref, promo, n_lojas, preco_min_lojas, preco_max_lojas`.
@@ -92,8 +87,6 @@ Colunas principais: `cadeia, tipo, segmento, marca, nome, peso_g, preco, eur_kg,
 | Continente | `Search-UpdateGrid` (SFCC), categoria arroz | Preço riscado = PVPR |
 | Pingo Doce | `Search-UpdateGrid` (SFCC), categoria arroz | Ignora produtos patrocinados; «Un» lido como kg |
 | Auchan | `Search-UpdateGrid` (SFCC), categoria arroz | Mostra o PVP recomendado quando há desconto |
-| Intermarché | API JSON da loja online, loja a loja | Preço = mediana entre lojas; ~120 lojas sem loja online são ignoradas |
-| El Corte Inglés | Páginas HTML da categoria arroz | 20 produtos por página |
 
 A classificação (tipo de arroz e segmento) está em `scraper/common.py`
 (listas `TIPOS`, `PREPARADOS`, `MARCAS_PROPRIAS`, `MARCAS_PREMIUM`): para
@@ -113,7 +106,7 @@ Duas peças, ambas independentes da recolha do retalho:
 
 - `tools/observatorio/update_other_sources.py` atualiza as fontes que não tinham importador:
   Comext (comércio mensal), FRED/FMI, câmbio do Banco de Portugal, preços do arroz e dos adubos da
-  DG AGRI, índices de inputs do Eurostat (apri_pi_inq), MAPA, Lonja de Salamanca, Terre-net e INE.
+  DG AGRI, índices de inputs do Eurostat (apri_pi_inq), MAPA, Terre-net e INE.
   Também continua as duas séries que o Eurostat encerrou em 2024: `inputs_abs` (preços absolutos dos
   adubos e da energia, recolha nova apri_aip) e `produtor` (preço na produção, média anual dos preços
   semanais da DG AGRI; só acrescenta anos completos, por isso o de 2026 entra em janeiro de 2027).
@@ -125,21 +118,21 @@ Duas peças, ambas independentes da recolha do retalho:
   `update_other_sources.py`, e faz commit do `observatory-data.json`. O resumo de cada execução
   aparece na página da execução no separador Actions. Botão «Run workflow» para correr à mão.
 
-Fontes que recusam programas (verificado a 04/12/2026, também a partir do PC):
+FRED: usa a API oficial, com a chave gratuita guardada no GitHub como segredo `FRED_API_KEY`
+(Settings > Secrets and variables > Actions).
 
-- FRED: usar a API oficial. Criar uma chave gratuita em fredaccount.stlouisfed.org e guardá-la no
-  GitHub como segredo `FRED_API_KEY` (Settings > Secrets and variables > Actions). No PC:
-  `FRED_API_KEY=... python tools/observatorio/update_other_sources.py fred`.
-- Lonja de Salamanca: o portal de dados abertos devolve 403. Descarregar o `agr03.csv` no browser e
-  correr `SALAMANCA_CSV=~/Downloads/agr03.csv python tools/observatorio/update_other_sources.py salamanca`.
-- CME: bloqueia o acesso automático (só vende acesso por programa no CME DataMine). Saiu da
-  atualização semanal; os dados que estão no site são de 06/10/2026.
+## Fontes retiradas a 14/12/2026 (vaga 25)
 
-Alternativa no PC: `pc/fontes_semanal.bat` (todas) ou `pc/fontes_semanal.bat mapa` (só algumas);
-`pc/instalar_fontes.bat` cria a tarefa «Fontes semanais» (terças às 10:00). Registo em
-`%LOCALAPPDATA%\ObservatorioMaizoryza\fontes.log`.
+Saíram do observatório as fontes que não permitem atualização automática:
 
-Continuam à mão: área por variedade (IFAP, Ente Nazionale Risi, RAIF), uma vez por campanha, e o
-comércio anual e por parceiro do Comext, uma vez por ano (quando o Eurostat fecha o ano anterior,
-por volta de março). Cada fonte que o script atualiza fica registada em
-`metadata.sources_updated` do `observatory-data.json`.
+- Lonja de Salamanca: o portal de dados abertos e a página da lonja devolvem 403 a programas.
+- CME (futuros de Chicago): só vende acesso por programa (CME DataMine).
+- Intermarché e El Corte Inglés: ver acima.
+
+A tarefa do PC (`pc/fontes_semanal.bat`) deixou de ser necessária: tudo corre no GitHub Actions.
+
+Continuam a ser atualizadas à mão, uma vez por ano, a área por variedade (IFAP, Ente Nazionale Risi,
+RAIF, só em PDF ou em consultas interativas, uma vez por campanha) e as séries anuais sem script: produção do Eurostat
+(apro_cpsh1), população (demo_pjan), comércio da UE em dólares (UN Comtrade), preços pagos em 2025
+(apri_aip) e o comércio anual e por parceiro do Comext. Cada fonte que o script atualiza fica
+registada em `metadata.sources_updated` do `observatory-data.json`.
